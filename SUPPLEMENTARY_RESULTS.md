@@ -96,3 +96,30 @@ Difference in duplicate-aware Recall@1 (points), 95% interval, McNemar p.
 Split leakage (`code/check_split.py`): random split, test rows whose clean text
 is in train = 333 (seed 42), 326 (seed 123); grouped split = 0 for both seeds.
 Seeds give different test sets (206 of 1,500 test queries coincide).
+
+## S8. Instruction texts (full) and per-type clauses
+
+Word counts use `tokenizer.split_words`. Fixed strings are in
+`code/instructions.py` (`INSTRUCTION_BANK`): none (0), generic_retrieval (10),
+generic_noisy (15), noise_terse (15), noise_specific (49), noise_domain (82),
+noise_verbose (128), record_nonsense (49). Record-Specific / Record-Shuffled
+(39-96 words, mean 53.5 over the 10,000 russia_065 records) use the template
+"Represent this corrupted address record for retrieving its clean canonical
+version. In this record specifically: <clauses joined by '; '>. Ignore these
+artifacts and represent only the underlying real-world location:" with one
+clause per labelled type (`NOISE_TYPE_PHRASES`): emptied, value error, case,
+whitespace, punctuation, code substitution, abbreviation, token drop.
+
+Share of the 10,000 russia_065 records carrying each type: emptied 99.5%,
+value error 65.7%, token drop 29.0%, case 23.1%, abbreviation 19.5%, code
+substitution 11.4%, punctuation 3.2%, whitespace 2.3% (mean 2.54 types per
+record).
+
+## S9. Pilot: record-specific instruction on the pretrained encoder (seed 42, random split)
+
+Run `pre_perrecord_s42/record_specific` (batch 8, same settings as the
+no-instruction pretrained run). Stopped by a GPU out-of-memory error ~3
+evaluations before early stopping; best-validation checkpoint (val R@1 78.4%)
+evaluated on test. Duplicate-aware R@1 86.33% vs 87.13% (no instruction):
+-0.80 [-2.03, +0.43], b/c = 38/50, p = 0.24. Strict: 73.20% vs 74.60%, -1.40
+[-3.24, +0.44], p = 0.16.

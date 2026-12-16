@@ -262,6 +262,18 @@ def train(cfg: ExperimentConfig,
     epochs_without_improvement = 0
     stopped_early = False
 
+    # The patience counter is not checkpointed, so rebuild it from the step the
+    # best checkpoint was saved at; otherwise every restart resets patience.
+    best_path = best_mgr.latest_checkpoint
+    if cfg.resume and cfg.eval_every_steps and best_path:
+        best_step = int(tf.train.load_variable(
+            best_path, "step/.ATTRIBUTES/VARIABLE_VALUE"))
+        epochs_without_improvement = max(
+            0, int(state.step) // cfg.eval_every_steps
+            - best_step // cfg.eval_every_steps)
+        print(f"[ckpt] early-stopping count restored: "
+              f"{epochs_without_improvement} evals since step {best_step}")
+
     print(f"[train] {n_train} pairs | {steps_per_epoch} steps/epoch | "
           f"{cfg.epochs} epochs | {total_steps} total steps")
     print(f"[train] query instruction -> {describe(cfg.query_instruction)}")
