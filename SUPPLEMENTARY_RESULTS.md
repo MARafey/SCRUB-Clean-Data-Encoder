@@ -115,11 +115,40 @@ value error 65.7%, token drop 29.0%, case 23.1%, abbreviation 19.5%, code
 substitution 11.4%, punctuation 3.2%, whitespace 2.3% (mean 2.54 types per
 record).
 
-## S9. Pilot: record-specific instruction on the pretrained encoder (seed 42, random split)
+## S9. Per-record instructions on the pretrained encoder (random split, seeds 42 and 123)
 
-Run `pre_perrecord_s42/record_specific` (batch 8, same settings as the
-no-instruction pretrained run). Stopped by a GPU out-of-memory error ~3
-evaluations before early stopping; best-validation checkpoint (val R@1 78.4%)
-evaluated on test. Duplicate-aware R@1 86.33% vs 87.13% (no instruction):
--0.80 [-2.03, +0.43], b/c = 38/50, p = 0.24. Strict: 73.20% vs 74.60%, -1.40
-[-3.24, +0.44], p = 0.16.
+Runs `pre_perrecord_s{42,123}/{record_specific,record_shuffled,record_nonsense}`
+(batch 8, lr 2e-5, early stopping patience 10 evals every 200 steps, min_delta
+0.001; same settings as the no-instruction pretrained runs
+`ablation_russia_065_pretrained/none` (seed 42) and
+`ablation_russia_065_pretrained_full7/none` (seed 123)). The seed-42
+Record-Specific run stopped on a GPU out-of-memory error ~3 evaluations before
+early stopping; its best-validation checkpoint (val R@1 78.4%) was evaluated.
+The other five runs were resumed from checkpoints after GPU faults (at most 200
+steps repeated, early-stopping count restored) and all ended by early stopping.
+
+| Condition | Dup-aware R@1 (42 / 123) | Strict R@1 (42 / 123) | Corr. F1 (42 / 123) |
+|---|---|---|---|
+| None | 87.13 / 89.40 | 74.60 / 73.73 | 95.29 / 96.13 |
+| Record-Nonsense | 88.00 / 87.33 | 74.47 / 73.27 | 95.52 / 95.25 |
+| Record-Shuffled | 85.53 / 86.00 | 72.60 / 72.27 | 94.17 / 94.46 |
+| Record-Specific | 86.33 / 87.27 | 73.20 / 73.20 | 94.94 / 94.96 |
+
+Paired differences (McNemar with continuity correction, Wald 95% interval),
+duplicate-aware; Holm over these ten comparisons:
+
+| Comparison | Seed 42 | Seed 123 |
+|---|---|---|
+| Specific - None | -0.80 [-2.03, +0.43], p = 0.24 (Holm 0.85) | -2.13 [-3.35, -0.91], p = 0.001 (Holm 0.008) |
+| Shuffled - None | -1.60 [-2.99, -0.21], p = 0.031 (Holm 0.19) | -3.40 [-4.77, -2.03], p < 0.001 (Holm < 0.001) |
+| Nonsense - None | +0.87 [-0.39, +2.13], p = 0.21 (Holm 0.85) | -2.07 [-3.18, -0.96], p < 0.001 (Holm 0.004) |
+| Specific - Shuffled | +0.80 [-0.54, +2.14], p = 0.29 (Holm 0.85) | +1.27 [-0.07, +2.60], p = 0.079 (Holm 0.39) |
+| Specific - Nonsense | -1.67 [-3.00, -0.33], p = 0.019 (Holm 0.13) | -0.07 [-1.18, +1.05], p = 1.00 (Holm 1.00) |
+
+Strict scoring, vs None: Specific -1.40 (p = 0.16) / -0.53 (p = 0.62);
+Shuffled -2.00 (p = 0.045) / -1.47 (p = 0.16); Nonsense -0.13 (p = 0.94) /
+-0.47 (p = 0.67).
+
+Record-Specific is never above No Instruction or the length-matched
+Record-Nonsense control; on seed 123 every per-record prefix costs 2.1 to 3.4
+duplicate-aware points (0.5 to 1.5 strict, not significant).
