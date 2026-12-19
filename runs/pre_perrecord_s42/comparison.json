@@ -1,0 +1,20 @@
+[
+  {
+    "variant": "record_nonsense",
+    "instruction": "record_nonsense: Represent this address record. The following sentence is included only to match instruction length and carr...",
+    "trained": true,
+    "recall@1": 0.816,
+    "recall@1_dup_aware": 0.88,
+    "recall@5": 0.956,
+    "recall@10": 0.978,
+    "mrr": 0.8759388927602761,
+    "median_rank": 1.0,
+    "correction_f1": 0.9552356537172155,
+    "correction_precision": 0.9231355609198323,
+    "correction_recall": 0.9896485971125034,
+    "correction_threshold": 0.5,
+    "detection_f1": 0.9917533620908399,
+    "positive_similarity": 0.8508202433586121,
+    "separation_margin": 0.010809481143951416
+  }
+]

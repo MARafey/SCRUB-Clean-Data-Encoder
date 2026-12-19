@@ -1,0 +1,114 @@
+{
+  "split": "test",
+  "step": 0,
+  "n_queries": 1500,
+  "n_canonical": 10000,
+  "query_instruction": "record_specific",
+  "doc_instruction": "none",
+  "retrieval": {
+    "recall@1": 0.802,
+    "recall@5": 0.952,
+    "recall@10": 0.9773333333333334,
+    "mrr": 0.8665493292634866,
+    "median_rank": 1.0,
+    "mean_rank": 2.3493333333333335,
+    "recall@1_dup_aware": 0.8633333333333333,
+    "recall@5_dup_aware": 0.9606666666666667,
+    "recall@10_dup_aware": 0.982
+  },
+  "diagnostics": {
+    "positive_similarity": 0.8260610103607178,
+    "positive_similarity_std": 0.10462605208158493,
+    "hardest_negative_similarity": 0.8177496194839478,
+    "separation_margin": 0.00831139087677002
+  },
+  "cell_no_abstention": {
+    "detection": {
+      "precision": 0.9916824196597354,
+      "recall": 0.9969593310528316,
+      "f1": 0.9943138741470811,
+      "tp": 7869,
+      "fp": 66,
+      "fn": 24
+    },
+    "correction": {
+      "precision": 0.9100189035916825,
+      "recall": 0.9966873706004141,
+      "f1": 0.9513833992094862,
+      "tp": 7221,
+      "fp": 714,
+      "fn": 24
+    }
+  },
+  "best_correction": {
+    "threshold": 0.5,
+    "correction_precision": 0.9131538852209243,
+    "correction_recall": 0.9885910652920962,
+    "correction_f1": 0.9493762787934789
+  },
+  "best_detection": {
+    "threshold": 0.5,
+    "detection_precision": 0.9916201117318436,
+    "detection_recall": 0.989484353224376,
+    "detection_f1": 0.9905510812353352
+  },
+  "per_noise_type": {
+    "emptied": {
+      "n_records": 1489,
+      "recall@1": 0.8032236400268636,
+      "mrr": 0.8671864745210855
+    },
+    "whitespace": {
+      "n_records": 35,
+      "recall@1": 0.8,
+      "mrr": 0.8486042692939245
+    },
+    "case": {
+      "n_records": 353,
+      "recall@1": 0.8725212464589235,
+      "mrr": 0.9155738810197717
+    },
+    "punctuation": {
+      "n_records": 52,
+      "recall@1": 0.8461538461538461,
+      "mrr": 0.9036858974358974
+    },
+    "code_substitution": {
+      "n_records": 191,
+      "recall@1": 0.8115183246073299,
+      "mrr": 0.8754725710338623
+    },
+    "abbreviation": {
+      "n_records": 303,
+      "recall@1": 0.8910891089108911,
+      "mrr": 0.931458248452103
+    },
+    "token_drop": {
+      "n_records": 427,
+      "recall@1": 0.810304449648712,
+      "mrr": 0.8751298647699486
+    },
+    "value_error": {
+      "n_records": 1009,
+      "recall@1": 0.759167492566898,
+      "mrr": 0.8375335652053018
+    }
+  },
+  "per_corruption_count": {
+    "2": {
+      "n_records": 1,
+      "recall@1": 1.0,
+      "mrr": 1.0
+    },
+    "3-4": {
+      "n_records": 427,
+      "recall@1": 0.8079625292740047,
+      "mrr": 0.8725079055597976
+    },
+    "5+": {
+      "n_records": 1072,
+      "recall@1": 0.7994402985074627,
+      "mrr": 0.8640514162511159
+    }
+  }
+}

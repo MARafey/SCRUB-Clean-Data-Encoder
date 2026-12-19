@@ -1,0 +1,19 @@
+[
+  {
+    "variant": "noise_verbose",
+    "instruction": "noise_verbose: Represent this corrupted address record for retrieving its clean canonical version. The corruption includes...",
+    "trained": true,
+    "recall@1": 0.622,
+    "recall@5": 0.824,
+    "recall@10": 0.8846666666666667,
+    "mrr": 0.7129666184844037,
+    "median_rank": 1.0,
+    "correction_f1": 0.875664480497066,
+    "correction_precision": 0.7852897473997028,
+    "correction_recall": 0.9895459510063973,
+    "correction_threshold": 0.5,
+    "detection_f1": 0.9801490387626025,
+    "positive_similarity": 0.8547875881195068,
+    "separation_margin": -0.01671278476715088
+  }
+]

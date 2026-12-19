@@ -1,0 +1,53 @@
+[
+  {
+    "variant": "none",
+    "instruction": "none: <no instruction>",
+    "trained": true,
+    "recall@1": 0.8086666666666666,
+    "recall@5": 0.9473333333333334,
+    "recall@10": 0.98,
+    "mrr": 0.8705720906516202,
+    "median_rank": 1.0,
+    "correction_f1": 0.9529272151898734,
+    "correction_precision": 0.9175977653631285,
+    "correction_recall": 0.9910861217772902,
+    "correction_threshold": 0.5,
+    "detection_f1": 0.9928340414737777,
+    "positive_similarity": 0.8719638586044312,
+    "separation_margin": 0.01118391752243042
+  },
+  {
+    "variant": "noise_terse",
+    "instruction": "noise_terse: Ignore spacing, casing, abbreviation and punctuation noise. Represent the underlying address:",
+    "trained": true,
+    "recall@1": 0.8226666666666667,
+    "recall@5": 0.9513333333333334,
+    "recall@10": 0.9766666666666667,
+    "mrr": 0.8804241883758518,
+    "median_rank": 1.0,
+    "correction_f1": 0.9527133825079029,
+    "correction_precision": 0.9199949122360722,
+    "correction_recall": 0.98784485113357,
+    "correction_threshold": 0.5,
+    "detection_f1": 0.990669628689305,
+    "positive_similarity": 0.8507768511772156,
+    "separation_margin": 0.01319420337677002
+  },
+  {
+    "variant": "noise_specific",
+    "instruction": "noise_specific: Represent this corrupted address record for retrieving its clean canonical version. The record may contain ...",
+    "trained": true,
+    "recall@1": 0.7986666666666666,
+    "recall@5": 0.9453333333333334,
+    "recall@10": 0.97,
+    "mrr": 0.8631970420328943,
+    "median_rank": 1.0,
+    "correction_f1": 0.9418789808917198,
+    "correction_precision": 0.9061662198391421,
+    "correction_recall": 0.9805221715706589,
+    "correction_threshold": 0.5,
+    "detection_f1": 0.9858832506676841,
+    "positive_similarity": 0.8063191771507263,
+    "separation_margin": 0.031196415424346924
+  }
+]

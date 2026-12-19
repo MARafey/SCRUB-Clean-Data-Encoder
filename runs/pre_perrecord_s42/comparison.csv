@@ -1,0 +1,2 @@
+variant,instruction,trained,recall@1,recall@1_dup_aware,recall@5,recall@10,mrr,median_rank,correction_f1,correction_precision,correction_recall,correction_threshold,detection_f1,positive_similarity,separation_margin
+record_nonsense,record_nonsense: Represent this address record. The following sentence is included only to match instruction length and carr...,True,0.816,0.88,0.956,0.978,0.8759388927602761,1.0,0.9552356537172155,0.9231355609198323,0.9896485971125034,0.5,0.9917533620908399,0.8508202433586121,0.010809481143951416

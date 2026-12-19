@@ -1,0 +1,114 @@
+{
+  "split": "test",
+  "step": 0,
+  "n_queries": 1500,
+  "n_canonical": 10000,
+  "query_instruction": "record_specific",
+  "doc_instruction": "none",
+  "retrieval": {
+    "recall@1": 0.6406666666666667,
+    "recall@5": 0.8413333333333334,
+    "recall@10": 0.8946666666666667,
+    "mrr": 0.7308005890847616,
+    "median_rank": 1.0,
+    "mean_rank": 40.33266666666667,
+    "recall@1_dup_aware": 0.7346666666666667,
+    "recall@5_dup_aware": 0.8633333333333333,
+    "recall@10_dup_aware": 0.902
+  },
+  "diagnostics": {
+    "positive_similarity": 0.8333054780960083,
+    "positive_similarity_std": 0.15735025703907013,
+    "hardest_negative_similarity": 0.8502577543258667,
+    "separation_margin": -0.0169522762298584
+  },
+  "cell_no_abstention": {
+    "detection": {
+      "precision": 0.9736645962732919,
+      "recall": 0.9930318003294059,
+      "f1": 0.9832528382362166,
+      "tp": 7838,
+      "fp": 212,
+      "fn": 55
+    },
+    "correction": {
+      "precision": 0.7995031055900621,
+      "recall": 0.9915267293175165,
+      "f1": 0.8852210989615569,
+      "tp": 6436,
+      "fp": 1614,
+      "fn": 55
+    }
+  },
+  "best_correction": {
+    "threshold": 0.5,
+    "correction_precision": 0.8018808777429467,
+    "correction_recall": 0.9808282208588958,
+    "correction_f1": 0.8823732321490169
+  },
+  "best_detection": {
+    "threshold": 0.5,
+    "detection_precision": 0.9740438871473355,
+    "detection_recall": 0.9841631825668313,
+    "detection_f1": 0.9790773884547518
+  },
+  "per_noise_type": {
+    "emptied": {
+      "n_records": 1489,
+      "recall@1": 0.6400268636668905,
+      "mrr": 0.7303677302174677
+    },
+    "whitespace": {
+      "n_records": 35,
+      "recall@1": 0.5142857142857142,
+      "mrr": 0.6322078964397149
+    },
+    "case": {
+      "n_records": 353,
+      "recall@1": 0.7705382436260623,
+      "mrr": 0.8355128711569896
+    },
+    "punctuation": {
+      "n_records": 52,
+      "recall@1": 0.8269230769230769,
+      "mrr": 0.8780355815681903
+    },
+    "code_substitution": {
+      "n_records": 191,
+      "recall@1": 0.7225130890052356,
+      "mrr": 0.779290377636946
+    },
+    "abbreviation": {
+      "n_records": 303,
+      "recall@1": 0.7953795379537953,
+      "mrr": 0.8544869872356033
+    },
+    "token_drop": {
+      "n_records": 427,
+      "recall@1": 0.6627634660421545,
+      "mrr": 0.7462730265425994
+    },
+    "value_error": {
+      "n_records": 1009,
+      "recall@1": 0.5668979187314173,
+      "mrr": 0.6697303500195226
+    }
+  },
+  "per_corruption_count": {
+    "2": {
+      "n_records": 1,
+      "recall@1": 1.0,
+      "mrr": 1.0
+    },
+    "3-4": {
+      "n_records": 427,
+      "recall@1": 0.7142857142857143,
+      "mrr": 0.8074896205759616
+    },
+    "5+": {
+      "n_records": 1072,
+      "recall@1": 0.6110074626865671,
+      "mrr": 0.7000026265309768
+    }
+  }
+}

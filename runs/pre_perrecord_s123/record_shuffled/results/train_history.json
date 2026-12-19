@@ -1,0 +1,10 @@
+{
+  "history": [
+    {
+      "step": 8800,
+      "recall@1": 0.778
+    }
+  ],
+  "best_metric": 0.8073333501815796,
+  "final_step": 8800
+}

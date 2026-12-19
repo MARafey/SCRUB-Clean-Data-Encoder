@@ -1,0 +1,4 @@
+n_queries,n_only_a_correct,n_only_b_correct,n_both_correct,n_both_wrong,n_discordant,chi2,p_value,variant_a,variant_b
+1500,138,118,829,415,256,1.41015625,0.2350304565864284,none,generic_retrieval
+1500,141,131,826,402,272,0.2977941176470588,0.5852686269425367,none,record_nonsense
+1500,134,121,833,412,255,0.5647058823529412,0.4523703606773609,none,record_shuffled
