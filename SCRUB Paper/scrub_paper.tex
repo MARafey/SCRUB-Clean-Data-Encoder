@@ -1,0 +1,932 @@
+% scrub_paper.tex — Noise-Description Instructions for Contrastive Address
+% Record Matching. Built on the Springer LNCS llncs.cls template (ICIDST
+% 2026 required format: Springer LNCS, one-column, 12-15 pages).
+\documentclass[runningheads]{llncs}
+%
+\usepackage[T1]{fontenc}
+\usepackage{newtxtext}
+\usepackage[varvw]{newtxmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{url}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric}
+%
+\begin{document}
+%
+\title{Noise-Description Instructions versus Pretrained Initialization in Contrastive Address Matching: A Single-Slice Study with SCRUB}
+%
+\author{Muhammad Abdur Rafey\inst{1}\thanks{Corresponding author.} \and
+Akhtar Jamil\inst{1} \and
+Ali Hamitoglu \inst{2}}
+%
+\authorrunning{M. A. Rafey et al.}
+%
+\institute{Department of Computer Science, FAST National University of
+Computer and Emerging Sciences (FAST-NUCES), Islamabad, Pakistan\\
+\email{i267820@isb.nu.edu.pk}, \email{akhtar.jamil@nu.edu.pk}
+\and
+Faculty of Engineering and Architecture, Computer Engineering,
+Ni\c{s}anta\c{s}\i{} University, Istanbul, Turkey\\
+\email{ali.hamitoglu@nisantasi.edu.tr}}
+%
+\maketitle
+%
+\begin{abstract}
+Address records reach a database in many written forms --
+``Avenue''/\allowbreak``Ave'', ``Arizona''/\allowbreak``AZ'', dropped tokens -- so a corrupted record can fall outside the search scope of its
+clean canonical twin. We study whether a contrastive encoder, SCRUB, can map
+such variants to nearby embeddings so that nearest-neighbour search
+recovers the clean record, and whether telling the encoder
+what is wrong with each record helps. On the Russian slice (65\% of cells
+corrupted, 1{,}500 test queries), with one duplicate-aware Recall@1 for
+all systems, a pretrained multilingual encoder fine-tuned
+contrastively with no instruction reaches 86.9--89.4\% Recall@1 across two
+seeds and two split protocols, against 78.3--80.9\% for character $n$-gram
+TF-IDF (paired lead 6.8 to 8.9 points, all 95\% intervals excluding zero;
+4.7 to 7.7 under strict row-index scoring), and its gain lies in records with
+value errors. A from-scratch SCRUB trails TF-IDF by 4 to 12 points and a
+frozen pretrained encoder by 27 to 29. With architecture, tokenizer and batch
+size matched, pretrained initialization gives 85.4\% against 72.5\% for
+random initialization in one run. Instructions built from each record's
+own (oracle) corruption labels show no detectable gain for the from-scratch
+encoder (within 0.4 points, $p>0.7$ in both seeds; equivalence holds within
+$\pm2$ but not $\pm1$ points), nor for the pretrained encoder over two
+seeds ($-0.8$ and $-2.1$ points); the shuffled-label control overlaps the
+true labels, so it does not isolate label correctness. The headline gain is
+therefore from pretrained fine-tuning, not instructions. Results are specific
+to one slice and two seeds.\\
+Code: \url{https://github.com/MARafey/SCRUB-Clean-Data-Encoder}
+
+\keywords{contrastive learning \and instruction-conditioned embeddings
+\and entity matching \and data cleaning \and record linkage.}
+\end{abstract}
+%
+%
+\section{Introduction}\label{sec:intro}
+
+Matching a corrupted record (a misspelled address, an abbreviated street
+name, a field left empty) to its correct canonical counterpart is a
+long-standing data-cleaning problem, traditionally addressed by repairing
+the noisy text first and comparing it to a reference second
+(NADEEF~\cite{ref_nadeef}, Raha~\cite{ref_raha},
+HoloClean~\cite{ref_holoclean}, DataWig~\cite{ref_datawig}). The same
+address is routinely written several ways (``Avenue''/``Ave'',
+``Arizona''/``AZ'', ``Bul'var''/``bul'var'', a dropped word, a stray
+hyphen), so a search over surface strings may never retrieve the clean twin
+of a corrupted record. We want an embedding in which the written forms of a
+record land near the same point, so a single nearest-neighbour lookup
+recovers the canonical record.
+
+Instruction-conditioned embedding models
+(INSTRUCTOR~\cite{ref_instructor}, E5-Mistral~\cite{ref_e5mistral}) prepend a
+natural-language instruction that steers the representation toward a task.
+In every published use, the instruction describes what to \emph{do} with the
+text, never what is \emph{wrong} with it. \textbf{The gap:} it is unknown
+whether conditioning an embedding on a description of the input's own
+corruption helps, or whether any such effect depends on a pretrained
+language prior.
+
+We study both on AddressTable~\cite{ref_addresstable}, framed as retrieval
+against a canonical index as in contrastive entity matching
+(Sudowoodo~\cite{ref_sudowoodo}, fuzzylink~\cite{ref_fuzzylink}). Our
+encoder, SCRUB, is built entirely from scratch (no pretrained weights,
+including word embeddings), which removes the confound that a pretrained
+model may already understand words such as ``abbreviation''. To quantify
+what that constraint costs, we also fine-tune an otherwise identical
+pipeline from a small pretrained multilingual backbone and report the two
+separately.
+
+\textbf{Research questions.}
+\begin{description}
+\item[RQ1 (pretraining, isolated).] Holding architecture, tokenizer, batch
+size and instruction fixed, how much does pretrained initialization alone
+change Recall@1 and correction F1 relative to random initialization, and
+how does each compare with character $n$-gram TF-IDF?
+\item[RQ2 (record-specific noise content).] Does an instruction built from
+the corruption types present in \emph{that record} improve retrieval over no
+instruction, a generic instruction, a shuffled-label control or a
+content-free control?
+\end{description}
+
+\textbf{Contributions.} (1) SCRUB, a from-scratch contrastive encoder with
+asymmetric instruction masking. (2) A matched pretrained vs.\
+random-initialization comparison, and pretrained, from-scratch and frozen
+encoders against TF-IDF on random and leakage-free grouped splits over two
+seeds, with one duplicate-aware metric and paired tests. (3) A
+record-specific instruction experiment with shuffled and content-free
+controls. (4) Metric and split corrections (Section~\ref{sec:dup}).
+
+\textbf{Scope of the claims.} The two things named in the title do not carry
+equal weight. The strongest result, a fine-tuned pretrained encoder beating
+TF-IDF, uses \emph{no instruction} and none of SCRUB's own components; it is
+a pretraining result. The instruction hypothesis returns a null result on
+the from-scratch encoder, which is itself below TF-IDF, and on the
+pretrained encoder over two seeds (Section~\ref{sec:recordablation}). We present the paper
+as a controlled, single-slice comparison, not as evidence that noise-aware
+instructions improve address matching.
+
+\textbf{Results at a glance (russia\_065 only).} (i) The fine-tuned
+pretrained encoder, with no instruction, is ahead of TF-IDF on all four
+protocols (random and grouped split, two seeds): 86.9--89.4\% vs.\
+78.3--80.9\% duplicate-aware Recall@1 (paired lead 6.8 to 8.9 points) and
+94.8--96.1\% vs.\ 90.8--91.9\% correction F1 (Table~\ref{tab:main}). (ii) A
+frozen pretrained encoder reaches only about 51\%, so the gain comes from
+contrastive fine-tuning, not the pretrained representation alone. (iii) The
+from-scratch SCRUB trails TF-IDF by 4.5 to 11.9 points. (iv) With
+architecture, tokenizer and batch size matched, pretrained initialization is
+12.9 points ahead of random initialization in one run. (v) Record-specific
+instructions show no detectable improvement for either encoder (pretrained:
+$-0.8$ and $-2.1$ points); the design cannot detect effects below about 2.5
+points.
+
+\section{Related Work}\label{sec:related}
+
+\textbf{Instruction-conditioned embeddings.}
+INSTRUCTOR~\cite{ref_instructor} and E5-Mistral~\cite{ref_e5mistral}
+condition embeddings on a \emph{task} instruction, not on a property of the
+input such as its corruption. Chen et al.~\cite{ref_qwen3noise} show a
+generic query prompt can reduce sensitivity to document-side noise, without
+describing the noise type. Kostiuk and Enevoldsen~\cite{ref_promptsensitivity}
+show scores vary heavily with instruction phrasing, which motivates our
+paired tests. Sentence-BERT~\cite{ref_sbert} established the siamese
+contrastive recipe SCRUB also uses.
+
+\textbf{Entity matching and cleaning.}
+Ditto~\cite{ref_ditto} fine-tunes a pretrained language model on the
+Magellan~\cite{ref_magellan} and DeepMatcher~\cite{ref_deepmatcher}
+benchmarks; Sudowoodo~\cite{ref_sudowoodo} uses contrastive self-supervision
+with in-batch negatives, the paradigm SCRUB follows; and
+fuzzylink~\cite{ref_fuzzylink} links records with pretrained sentence
+embeddings. These rely on a pretrained backbone, the confound that motivates
+our from-scratch encoder. LLM approaches~\cite{ref_llmwrangle} carry a high
+per-record inference cost. AddressTable~\cite{ref_addresstable} benchmarks repair systems (Raha, Baran,
+HoloClean, DataWig, Glock's) that do not retrieve against a canonical index,
+so we do not compare our numbers with their correction scores.
+
+\section{Dataset and Task}\label{sec:data}
+
+We use AddressTable~\cite{ref_addresstable}, which provides dirty/clean
+address record pairs (\texttt{name}, \texttt{house\_number}, \texttt{road},
+\texttt{postcode}, \texttt{locality}, \texttt{region}, \texttt{country},
+\texttt{country\_code}) sliced by locale and corruption rate. It is
+available at \url{https://github.com/D2IP-TUB/Clean-Me-If-You-Can}.
+
+\textbf{Why this dataset.} Its pairs are built from the ``same entity,
+different written form'' variations that motivate this work
+(Table~\ref{tab:corruptions}); five of the types change how a field is
+\emph{written} without changing what it \emph{means}. Because the pairs
+are given, success is unambiguous: is the nearest canonical record the clean
+twin?
+
+\begin{table}[t]
+\caption{AddressTable corruption types. The first five leave the meaning
+unchanged. Share: percentage of the 10{,}000 russia\_065 records carrying
+the type under the labelling used for the instructions (mean 2.54 types per
+record).}
+\label{tab:corruptions}
+\centering
+\begin{tabular}{@{}llp{4.6cm}r@{}}
+\toprule
+Corruption type & Effect & Example & Share \\
+\midrule
+Abbreviation & same meaning, shorter form & \emph{Avenue} $\to$ \emph{Ave} & 19.5\% \\
+Code substitution & same meaning, code form & \emph{Arizona} $\to$ \emph{AZ} & 11.4\% \\
+Case & same meaning, different case & \emph{Bul'var} $\to$ \emph{bul'var} & 23.1\% \\
+Whitespace & same meaning, irregular spacing & extra or missing spaces & 2.3\% \\
+Punctuation & same meaning, marks dropped & apostrophes, hyphens removed & 3.2\% \\
+Token drop & words missing & \emph{Bibliotheque de la HETSL} $\to$ \emph{Bibliotheque HETSL} & 29.0\% \\
+Emptied field & information removed & whole field blank & 99.5\% \\
+Value error & wrong value & incorrect postcode or region & 65.7\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two properties of Table~\ref{tab:corruptions} bear on the instruction
+experiment. First, the emptied-field label is present on 99.5\% of records,
+so that clause of a record-specific instruction is almost constant and
+carries little per-record information; the informative content lies in the
+remaining types, of which value error (65.7\%) and token drop (29.0\%) are
+the most common and the five meaning-preserving types are each under 24\%.
+Second, the types that a surface-form instruction could plausibly help with
+(whitespace, punctuation, case) are rare or mild, whereas the common
+information-losing types (emptied, value error, token drop) are not
+something a ``look past the formatting'' instruction can undo. The
+per-type retrieval breakdown in Section~\ref{sec:pertype}
+shows the same pattern: the pretrained gain lies in records with a value
+error, not in the surface-form types.
+
+\textbf{Slices.} \textbf{poi\_library} is an English points-of-interest
+slice (1{,}656 records, 64\% of cells corrupted) used for architecture
+development. \textbf{russia\_065} is a Russian/Cyrillic slice (10{,}000
+records, 65\% corrupted), split 7{,}000/1{,}500/1{,}500 into
+train/validation/test by a seeded random permutation of rows (or by the
+grouped split of Section~\ref{sec:dup}), and used for
+every comparison in Section~\ref{sec:results} from the main comparison
+onward. \textbf{de\_048} and \textbf{de\_049} (German, 48\%/49\%) were
+tested as a second cross-lingual slice and excluded, because TF-IDF
+already exceeds 98\% Recall@1 there (Section~\ref{sec:tfidf}).
+\emph{We chose russia\_065 after observing that TF-IDF was weakest on it,
+so every conclusion here is specific to that slice and that selection.}
+
+\subsection{Duplicate Canonical Records, Scoring and Split Leakage}\label{sec:dup}
+
+16.86\% of the 10{,}000 canonical records in russia\_065 are exact
+duplicates (960 distinct values, each repeated 2 to 32 times); 512 duplicate
+groups span more than one split. \emph{Training:} two batch positions with
+identical clean text are the same entity, not negatives, so we mask them out
+of the InfoNCE denominator (Section~\ref{sec:training-obj}).
+\emph{Scoring:} strict row-index Recall@1 requires the top-1 row to be the
+gold row, so it marks a text-identical duplicate at another row wrong; the
+rank-based variant our earlier pipeline logged counts a tie for the top
+score as a hit, which favours systems with bit-identical duplicate scores.
+\emph{Duplicate-aware} Recall@1, our primary metric, counts a hit when the
+top-1 record's \emph{text} equals the gold text; it uses the top-1 row alone,
+so it is applied identically to every system. Strict and duplicate-aware
+differ by 7 to 16 points; both are reported in Section~\ref{sec:main}.
+\emph{Leakage:} with random rows, 333 of 1{,}500 seed-42 test queries (326
+for seed 123) have a text-identical clean record in training, which can
+inflate trained encoders. We therefore also use a grouped split: records
+with identical canonical text form a group, groups are shuffled with the run
+seed and assigned to the partition furthest below its target size, so no
+test query's clean text appears in training (seed 123: 6{,}994/1{,}507/1{,}499
+records). The full canonical index remains available at retrieval. We
+report both protocols.
+
+\textbf{Task.} Given a corrupted record, retrieve its clean twin from an
+index containing every clean record in the slice. With $q_i$ the embedding
+of the $i$-th dirty query and $c_j$ that of the $j$-th canonical record,
+retrieval ranks by $\mathrm{sim}(q_i,c_j)=\frac{q_i\cdot c_j}{\lVert q_i\rVert\lVert c_j\rVert}$.
+We report Recall@$k$ ($k\in\{1,5,10\}$), mean reciprocal rank, and a
+cell-level correction F1 that treats the top-1 record's field values as the
+proposed repair: a cell is flagged when the retrieved value differs from the
+dirty value and repaired correctly when it equals the clean value, at the
+best-F1 point of a similarity-threshold sweep that lets the system abstain.
+
+\section{Method}\label{sec:method}
+
+\subsection{Problem Formulation}
+
+Given a dirty record $d$ and an instruction string $t$ (possibly empty),
+an encoder $f_\theta$ produces an $L_2$-normalized embedding
+$q=f_\theta(t\oplus d)$, where $\oplus$ prepends the tokenized instruction.
+The canonical side is always encoded with the empty instruction,
+$c=f_\theta(d_{\text{clean}})$, so the index does not depend on the
+query-side instruction. Training pulls each $(q_i,c_i)$ together relative
+to the other $(q_i,c_j)_{j\ne i}$ in the batch (Section~\ref{sec:training-obj}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.6\textwidth]{Figures/SCRUB Dual-Encoder Training Architecture.png}
+\caption{SCRUB. The dirty (query) and clean (canonical) sides share encoder
+weights; only the dirty side receives an instruction, and instruction tokens
+are masked out of the pooling step by default. The embeddings $q$ and $c$
+are trained with a bidirectional InfoNCE loss.}
+\label{fig:architecture}
+\end{figure}
+
+\subsection{SCRUB: A From-Scratch Contrastive Encoder}\label{sec:scrub}
+
+SCRUB encodes a record as a hybrid word- and character-level
+representation fed through pre-norm Transformer blocks and mean pooling.
+Every parameter, including the word-embedding table, is randomly
+initialised and learned only from this task's training pairs; the
+vocabulary is built from the training split's text plus the instruction
+bank.
+
+\textbf{Token representation.} Each token is the concatenation of a
+trainable word embedding $e_w\in\mathbb{R}^{d_w}$ and a character-CNN
+feature (three parallel 1-D convolutions with kernel sizes
+$k\in\{3,4,5\}$, 64 filters each, global max-pooled), mirroring the 3--5
+character $n$-gram range that the TF-IDF baseline exploits. Tokenization
+preserves case and punctuation, because that surface signal is what the
+character CNN is meant to learn to handle.
+
+\textbf{Blocks.} Three generations were built: v1 (4 layers, width 128,
+one CNN kernel), v2 (6 layers, width 256, three kernels) and v3 (8 layers,
+8 heads, width 512). SCRUB v3 is a LLaMA-style block: rotary position embeddings, RMSNorm and a
+SwiGLU feed-forward network (hidden width scaled by $2/3$ to keep the
+parameter count comparable), still trained from scratch.
+
+
+
+\subsection{Instruction Conditioning}\label{sec:instr}
+
+The instruction and record content are tokenized separately and
+concatenated, instruction first, so the record always keeps a minimum
+content-token budget regardless of instruction length. Attention covers
+the whole sequence, but mean pooling is masked to content positions by
+default so a long instruction cannot dominate the pooled vector. The
+instruction is applied to the query side only. The seven fixed-string variants (No Instruction, Generic
+Retrieval, Generic Noisy, Terse, Specific, Domain-Grounded and Verbose Noise)
+are listed in Appendix~\ref{app:instr}.
+
+\subsection{Record-Specific Instructions}\label{sec:recordspecific}
+
+A fixed string cannot separate an instruction's \emph{content} from the
+mere presence of an instruction-shaped prefix. We therefore build
+instructions from AddressTable's per-cell corruption labels: one short
+clause per corruption type present in that record, joined into one
+instruction. \emph{These labels are oracle information supplied at test
+time:} a new dirty record has none, and obtaining them would need a noise
+classifier that we do not build. The experiment measures what happens when
+the labels are correct, an upper bound for what such a classifier could
+supply.
+Record-Shuffled is built from a different record's types via a derangement
+fixed by the run seed; another record may share an overlapping type set, so
+it is not guaranteed wrong (Section~\ref{sec:recordablation} measures the
+overlap). Record-Nonsense is one fixed filler sentence length-matched to a
+\emph{typical} Record-Specific instruction, not to each query.
+
+\subsection{Pretrained Variant and Matched Random-Initialization
+Control}\label{sec:matched}
+
+{\emergencystretch=4em
+To measure what a language prior contributes, we fine-tune an otherwise
+identical pipeline (same instructions, pairs, asymmetric masking and
+objective) from \texttt{distilbert-base-\allowbreak multilingual-\allowbreak cased}~\cite{ref_distilbert}
+(134.7M parameters) with its own subword tokenizer. Because this changes
+architecture, tokenizer and parameter count together with pretraining, we
+add a matched control: the same \texttt{AutoConfig} architecture, tokenizer
+and batch size, initialized either from the checkpoint or, via
+\texttt{TFAutoModel.\allowbreak from\_config}, with freshly randomized weights. The two
+conditions differ only in the starting weights. The matched pair has no
+frozen-encoder (no fine-tuning) counterpart, so it cannot say how much of
+the gain comes from contrastive fine-tuning itself.\par}
+
+\subsection{Training Objective}\label{sec:training-obj}
+
+We use bidirectional in-batch InfoNCE~\cite{ref_infonce}. For a batch of
+$B$ row-aligned pairs with embeddings $\{q_i\}$, $\{c_i\}$ and temperature
+$\tau$,
+\begin{equation}
+\mathcal{L}=-\frac{1}{2B}\sum_{i=1}^{B}\left[
+\log\frac{e^{\mathrm{sim}(q_i,c_i)/\tau}}{\sum_{j\notin D_i}e^{\mathrm{sim}(q_i,c_j)/\tau}}
++\log\frac{e^{\mathrm{sim}(c_i,q_i)/\tau}}{\sum_{j\notin D_i}e^{\mathrm{sim}(c_i,q_j)/\tau}}
+\right],
+\end{equation}
+where $D_i$ is the set of batch positions $j\ne i$ holding byte-identical
+clean text to position $i$ (Section~\ref{sec:dup}); they are excluded from
+the denominator in both directions because they are the same answer.
+
+\section{Experimental Setup}\label{sec:setup}
+
+All models use AdamW with linear warmup and decay, the loss above
+($\tau=0.05$), gradient clipping at 1.0, and early stopping: validation
+Recall@1 is evaluated every 200 steps and training stops after 10
+consecutive evaluations (2{,}000 steps) without a 0.001 improvement; the
+best-validation checkpoint is evaluated on test, and test queries never
+influence stopping. The number of evaluation points differs by run and is in
+each run's training history in the repository. TF-IDF uses character 3--5
+$n$-grams with cosine retrieval, fitted fresh on each split's canonical and
+dirty text (transductively: vocabulary and IDF see the test queries' text,
+whereas SCRUB's vocabulary uses the training split only;
+Section~\ref{sec:inductive} reports an inductive variant). Batch size was set
+per model to fit a single 6\,GB GPU: 16 for SCRUB v1/v2, 32 for v3, 8 for the
+original pretrained runs and 4 for the matched pair.
+
+\textbf{What was chosen on test scores.} \emph{Used test information:}
+(a) the choice of russia\_065, picked after seeing TF-IDF's score; (b) the
+batch size and early stopping of SCRUB v2/v3 (Section~\ref{sec:prelim});
+(c) the maxima of the seven-variant fixed-string sweep, never used as
+headline numbers; and (d) an earlier test-split correction threshold, now
+replaced by a validation choice. \emph{Not used for any choice:}
+Tables~\ref{tab:main} and~\ref{tab:paired} (pretrained and frozen settings
+fixed by GPU memory, thresholds from validation) and the record-specific
+family, whose five conditions were all run and reported. Because of (b),
+SCRUB v3's gap to TF-IDF is if anything optimistic for SCRUB. No rerun on
+fresh seeds or a held-out slice has been done.
+
+\textbf{Threshold selection.} Correction F1 abstains below a similarity
+threshold swept over $\{0.50,0.52,\ldots,0.98\}$ and chosen on the validation
+split only (an earlier pipeline chose it on test). TF-IDF scores sit lower,
+so its grid starts at 0.00 and the validation choice was 0.00 (it never
+abstains). Because the grids differ, F1 is indicative; Recall@1 is the
+primary comparison, and Section~\ref{sec:abstain} repeats F1 at a common
+coverage.
+
+\textbf{Significance testing.} Systems are scored on identical test queries,
+so comparisons are paired: McNemar's test with continuity correction
+($\chi^2=(|b-c|-1)^2/(b+c)$, where $b$, $c$ count queries only one system
+answers correctly) and a 95\% Wald interval
+$\hat d\pm1.96\sqrt{b+c-(b-c)^2/n}\,/\,n$ for the paired difference. Each
+seed defines its own split (only 206 of 1{,}500 test queries coincide between
+seeds 42 and 123), so seeds are reported separately, never pooled, and
+reported per seed instead of mean $\pm$ s.d. (uninformative at $n=2$). A
+non-significant test supports ``no improvement detected'', not equivalence,
+so for instruction comparisons we also report a TOST check: equivalence within
+$\delta$ if the 90\% Wald interval lies inside $[-\delta,+\delta]$. All 16
+tests of Table~\ref{tab:paired} have $p\le0.001$ and stay significant under
+Holm correction (adjusted $p\le0.016$).
+
+\section{Results}\label{sec:results}
+
+\subsection{TF-IDF Baseline by Slice}\label{sec:tfidf}
+
+Character 3--5 $n$-gram TF-IDF reaches 97.99\% Recall@1 on poi\_library
+(English, 64\% corrupted), 98.53\% and 98.47\% on de\_048 and de\_049
+(German), but only 78.27\% on russia\_065 (65\%), the only slice where it is
+clearly weaker; the other slices cannot discriminate between encoders. The
+slices differ in locale, rate and corruption mix, so we do not know why
+russia\_065 is harder (script differences are one untested possibility).
+The russia\_065 value is duplicate-aware Recall@1 on the seed-42 random split;
+the other slices used the earlier rank-based metric and were not rescored.
+
+\subsection{Main Comparison with TF-IDF, russia\_065}\label{sec:main}
+
+Table~\ref{tab:main} reports duplicate-aware Recall@1 and
+validation-threshold correction F1 for four no-instruction systems under
+four protocols: the random-row split and the grouped split, each with seeds
+42 and 123 (1{,}500 test queries each, 1{,}499 for grouped seed 123). Within
+a column every system is scored on the same queries by the same code.
+
+\begin{table}
+\caption{Duplicate-aware Recall@1 / correction F1 (\%), russia\_065 test
+split, no instruction. R: random-row split, G: grouped split; 42/123: seed.
+Pretrained uses batch 8; SCRUB v3 batch 32.}\label{tab:main}
+\centering
+\small
+\setlength{\tabcolsep}{7pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+System & R-42 & R-123 & G-42 & G-123 \\
+\midrule
+TF-IDF (char 3--5 $n$-gram) & 78.27 / 90.80 & 80.93 / 91.83 & 80.13 / 91.88 & 78.32 / 90.93 \\
+Frozen DistilBERT & 51.73 / 74.82 & 52.07 / 74.87 & 52.00 / 75.36 & 50.63 / 74.50 \\
+SCRUB v3, from scratch & 73.80 / 88.28 & 74.33 / 88.52 & 68.27 / 85.37 & 69.78 / 86.23 \\
+Pretrained, fine-tuned & \textbf{87.13} / \textbf{95.29} & \textbf{89.40} / \textbf{96.13} & \textbf{86.93} / \textbf{94.88} & \textbf{87.06} / \textbf{94.75} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{table}
+\caption{Paired differences in duplicate-aware Recall@1 (points) with 95\%
+Wald intervals; same protocols as Table~\ref{tab:main}. McNemar $p<0.001$
+except SCRUB v3 vs.\ TF-IDF on R-42 ($p=0.001$).}\label{tab:paired}
+\centering
+\small
+\setlength{\tabcolsep}{7pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Comparison & R-42 & R-123 & G-42 & G-123 \\
+\midrule
+Pretrained $-$ TF-IDF & +8.87 [6.6, 11.1] & +8.47 [6.3, 10.7] & +6.80 [4.6, 9.0] & +8.74 [6.6, 10.9] \\
+SCRUB v3 $-$ TF-IDF & $-$4.47 [$-$7.1, $-$1.8] & $-$6.60 [$-$9.2, $-$4.0] & $-$11.87 [$-$14.5, $-$9.3] & $-$8.54 [$-$11.1, $-$6.0] \\
+Pretrained $-$ frozen & +35.40 [32.7, 38.1] & +37.33 [34.7, 40.0] & +34.93 [32.3, 37.5] & +36.42 [33.8, 39.1] \\
+Pretrained $-$ SCRUB v3 & +13.33 [11.0, 15.6] & +15.07 [12.8, 17.3] & +18.67 [16.2, 21.2] & +17.28 [14.9, 19.7] \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+Table~\ref{tab:strict} gives the same comparison under strict row-index
+scoring, in which a text-identical duplicate of the gold record at another
+row counts as a miss. Strict scores are 7 to 16 points lower than
+duplicate-aware ones, and the pretrained lead shrinks to 4.7 to 7.7 points
+but remains significant (McNemar $p<0.001$) on every protocol. We report both
+because strict scoring penalizes retrieving a record that is textually
+indistinguishable from the answer, while duplicate-aware scoring could be
+read as lenient; the ranking of systems is the same under both.
+
+\begin{table}
+\caption{Strict row-index Recall@1 (\%), russia\_065 test split, same runs and
+queries as Table~\ref{tab:main}; last row is the paired pretrained lead over
+TF-IDF with 95\% Wald interval.}\label{tab:strict}
+\centering
+\small
+\setlength{\tabcolsep}{7pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+System & R-42 & R-123 & G-42 & G-123 \\
+\midrule
+TF-IDF (char 3--5 $n$-gram) & 66.87 & 69.00 & 68.33 & 67.91 \\
+Frozen DistilBERT & 45.13 & 44.80 & 44.93 & 43.76 \\
+SCRUB v3, from scratch & 61.00 & 61.27 & 58.20 & 60.64 \\
+Pretrained, fine-tuned & \textbf{74.60} & \textbf{73.73} & \textbf{74.53} & \textbf{73.52} \\
+Pretrained $-$ TF-IDF & +7.73 [5.5, 10.0] & +4.73 [2.4, 7.1] & +6.20 [3.8, 8.6] & +5.60 [3.2, 8.0] \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+The pretrained encoder is ahead of TF-IDF on all four protocols, by 6.8 to
+8.9 Recall@1 points (every paired interval excludes zero) and 3.0 to 4.5
+correction-F1 points, so the lead survives removing train/test leakage. The
+frozen encoder (pretrained weights, no fine-tuning) reaches only 50.6 to
+52.1\%, 27 to 29 points below TF-IDF; fine-tuning adds 35 to 37 points, so
+contrastive training on the pairs, not the pretrained representation alone,
+beats TF-IDF. SCRUB v3 trails TF-IDF on every protocol, and its gap widens
+from 4.5 and 6.6 points on the random split to 11.9 and 8.5 on the grouped
+split, whereas the pretrained score is nearly unchanged; test sets differ
+across protocols, so this is descriptive, but consistent with
+text-identical training records helping the from-scratch encoder more. Under
+strict scoring the pretrained lead is smaller (+4.7 to +7.7) but still
+significant on every protocol (Table~\ref{tab:strict}).
+
+\subsection{Inductive TF-IDF}\label{sec:inductive}
+
+Refit on the training split only (no test text in the vocabulary or IDF),
+TF-IDF's duplicate-aware Recall@1 falls to 75.93, 77.93, 76.87 and 74.98 on
+R-42, R-123, G-42 and G-123, 2.3 to 3.3 points below the transductive values,
+so the transductive baseline is the stronger one and the pretrained lead over
+an inductive TF-IDF is larger (+10.1 to +12.1 points; no paired intervals
+computed).
+
+\subsection{Where the Pretrained Gain Lies: Per-Corruption-Type Breakdown}\label{sec:pertype}
+
+Table~\ref{tab:pertype} breaks duplicate-aware Recall@1 down by which
+corruption types a test record carries, for TF-IDF, the fine-tuned pretrained
+encoder and SCRUB v3, on the random split of both seeds. A record with several
+types appears in every matching row, so rows overlap, and the whitespace and
+punctuation rows are small ($n\le52$) and should not be over-read.
+
+The pretrained encoder's lead over TF-IDF is concentrated in records with a
+value error: +13.1 and +13.8 points (84.3 vs.\ 71.2, 87.9 vs.\ 74.1),
+followed by token drop (+5.9, +7.0) and code substitution (+3.1, +5.3). On
+the 491 and 506 test records \emph{without} a value error the two systems are
+level (92.9 vs.\ 92.9; 92.3 vs.\ 94.3, TF-IDF nominally ahead). Abbreviation
+and case records, the surface-form types a ``look past the formatting''
+instruction targets, are already easy for TF-IDF (89.7--94.7\%) and the
+pretrained gain on them is at most 1.5 points. So the pretrained advantage
+lies in recovering the right record when a value is wrong or a word is
+missing, not in surface-form invariance, and the corruptions an instruction
+could address leave little headroom here (a descriptive reading; we did not
+test it). The emptied-field row mirrors the overall score because 99.5\% of
+records carry that label. SCRUB v3 is below TF-IDF on every type with
+$n\ge190$.
+
+\begin{table}
+\caption{Duplicate-aware Recall@1 (\%) by corruption type, russia\_065
+random-split test queries. $n$: test records carrying the type. T: TF-IDF,
+P: pretrained (fine-tuned, no instruction), S: SCRUB v3.}\label{tab:pertype}
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+& \multicolumn{4}{c}{seed 42} & \multicolumn{4}{c}{seed 123} \\
+Type & $n$ & T & P & S & $n$ & T & P & S \\
+\midrule
+Abbreviation & 303 & 93.1 & 93.7 & 86.1 & 285 & 94.7 & 95.4 & 89.1 \\
+Code substitution & 191 & 85.9 & 89.0 & 77.0 & 153 & 86.9 & 92.2 & 77.8 \\
+Case & 353 & 89.8 & 91.2 & 87.0 & 341 & 89.7 & 90.9 & 83.3 \\
+Whitespace & 35 & 91.4 & 80.0 & 65.7 & 29 & 89.7 & 86.2 & 55.2 \\
+Punctuation & 52 & 90.4 & 88.5 & 88.5 & 36 & 80.6 & 94.4 & 97.2 \\
+Token drop & 427 & 83.1 & 89.0 & 72.1 & 439 & 82.7 & 89.7 & 72.7 \\
+Emptied field & 1489 & 78.1 & 87.2 & 73.9 & 1496 & 80.9 & 89.4 & 74.3 \\
+Value error & 1009 & 71.2 & 84.3 & 69.0 & 994 & 74.1 & 87.9 & 70.4 \\
+No value error & 491 & 92.9 & 92.9 & 83.7 & 506 & 94.3 & 92.3 & 82.0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Comparison under a Common Abstention Rule}\label{sec:abstain}
+
+Table~\ref{tab:main}'s correction F1 uses each system's own
+validation-selected threshold on different grids. Fixing the \emph{coverage}
+instead, each system abstains on the $(1-c)$ fraction of test queries with
+the lowest top-1 similarity (threshold = the system's own test-score
+quantile, so this is descriptive, not a validation-selected operating
+point). The pretrained encoder is ahead at every coverage, but its F1 lead
+shrinks from about 4.6 points at full coverage to about 2 points at 70\%
+(Table~\ref{tab:abstain}). On the most-confident 50\% of queries, TF-IDF
+reaches 89.2 and 90.9\% duplicate-aware Recall@1 against 88.9\% for the
+pretrained encoder on both seeds, so the pretrained advantage lies in the
+lower-confidence queries.
+
+\begin{table}
+\caption{Correction F1 (\%) at a common coverage $c$ (fraction of test
+queries answered), russia\_065 random split.}\label{tab:abstain}
+\centering
+\small
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+& \multicolumn{4}{c}{seed 42} & \multicolumn{4}{c}{seed 123} \\
+System & 100 & 90 & 80 & 70 & 100 & 90 & 80 & 70 \\
+\midrule
+TF-IDF & 90.8 & 86.5 & 80.8 & 74.2 & 91.8 & 87.0 & 80.6 & 74.2 \\
+Pretrained & 95.4 & 90.0 & 83.8 & 76.1 & 96.3 & 90.9 & 84.1 & 76.3 \\
+SCRUB v3 & 88.4 & 84.5 & 79.0 & 72.5 & 88.7 & 84.6 & 78.8 & 72.1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Matched Initialization (RQ1)}\label{sec:matched-results}
+
+The matched pair (batch 4, seed 42, random split) varies only the
+initialization. Pretrained initialization raises duplicate-aware Recall@1
+from 72.53\% to 85.40\% (+12.87 points, 95\% interval $[+10.5,+15.3]$,
+$b/c=278/85$, $p<0.001$) and correction F1 from 87.63\% to 94.38\%. The
+randomly initialized twin is close to SCRUB v3 (73.80\%), and the matched
+pretrained model is below its batch-8 counterpart (87.13\%) yet still +7.13
+points ($[+4.8,+9.5]$) ahead of TF-IDF. This is a single run on the random
+split, not repeated on the grouped split. With the frozen baseline it
+separates three contributions: pretrained weights without fine-tuning are
+weak, fine-tuning from random weights recovers most of the way to TF-IDF,
+and fine-tuning from pretrained weights goes beyond it.
+
+\subsection{Preliminary Architecture and Fixed-String Experiments}\label{sec:prelim}
+
+On poi\_library TF-IDF (97.99\% Recall@1, 99.20\% F1) is ahead of every
+SCRUB generation (v1 74.30\%, v2 79.12\%). On russia\_065, tuning batch size
+and early stopping raised v2 from 53.27\% to 60.80\% and v3 reached 62.20\%,
+still well below TF-IDF. These and the values below are rank-based
+Recall@1, not comparable with Table~\ref{tab:main}.
+
+A seven-variant fixed-string sweep on russia\_065 (from-scratch v3 and
+pretrained) found no consistent advantage for a noise-naming instruction.
+The highest test Recall@1 for both encoders was Generic Retrieval, which
+names no noise (63.87\% and 82.00\%), a test-selected maximum only 0.20
+points above the pretrained no-instruction run (81.80\%), so we do not use it
+as a headline. Verbose Noise collapsed on the pretrained backbone (49.53\%) but not from
+scratch (62.20\%). Every record receives the same string, so this sweep
+cannot answer RQ2; full tables are in \texttt{SUPPLEMENTARY\_RESULTS.md}.
+
+\subsection{Record-Specific Instructions (RQ2)}\label{sec:recordablation}
+
+Table~\ref{tab:recordablation} reports the five conditions on the
+from-scratch SCRUB v3, russia\_065 (random split), over seeds 42 and 123,
+and the No Instruction and three per-record conditions on the pretrained
+encoder.
+The record-specific instruction concatenates one clause per labelled corruption
+type (Appendix~\ref{app:instr}); it has 39 to 96 words, mean 53.5, over the
+10{,}000 records.
+
+\begin{table}
+\caption{Record-specific ablation, russia\_065 random-split test queries,
+SCRUB v3 (from scratch) and the pretrained encoder (batch 8):
+duplicate-aware R@1 per seed (42 / 123), two-seed mean, and mean correction
+F1. No s.d. is given (uninformative at $n=2$). Texts and lengths are in
+Appendix~\ref{app:instr}.}\label{tab:recordablation}
+\centering
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+ & \multicolumn{3}{c}{SCRUB v3 (from scratch)} & \multicolumn{3}{c}{Pretrained} \\
+\cmidrule(lr){2-4}\cmidrule(l){5-7}
+Variant & R@1 (42 / 123) & Mean & F1 & R@1 (42 / 123) & Mean & F1 \\
+\midrule
+None              & 73.80 / 74.33 & 74.07 & 88.40 & 87.13 / 89.40 & 88.27 & 95.71 \\
+Generic Retrieval & 73.27 / 74.40 & 73.83 & 88.51 & -- & -- & -- \\
+Record-Nonsense   & 74.67 / 74.73 & 74.70 & 89.09 & 88.00 / 87.33 & 87.67 & 95.39 \\
+Record-Shuffled   & 73.60 / 73.13 & 73.37 & 88.24 & 85.53 / 86.00 & 85.77 & 94.32 \\
+Record-Specific   & 73.47 / 74.13 & 73.80 & 88.49 & 86.33 / 87.27 & 86.80 & 94.95 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Record-Specific vs.\ No Instruction.} Under the duplicate-aware
+metric, Record-Specific is 0.33 points below No Instruction on seed 42 (95\%
+interval $[-2.1,+1.4]$, $b/c=90/95$, $p=0.77$) and 0.20 below on seed 123
+($[-1.9,+1.5]$, $b/c=85/88$, $p=0.88$); the rank-based metric gives $+0.40$
+and $+0.20$ ($p=0.76$, $0.90$). None of the other conditions differs
+detectably from No Instruction (12 duplicate-aware comparisons, smallest
+$p=0.19$, none significant after Holm). The largest paired differences are
+Record-Shuffled $-1.20$ ($[-2.9,+0.5]$, seed 123) and Record-Nonsense $+0.87$
+($[-1.0,+2.7]$, seed 42).
+
+\textbf{What the design could detect.} The paired standard error is about 0.9
+points per seed, so a single seed at 5\% significance and 80\% power detects
+only a true difference of about $2.8\times0.9\approx2.5$ points. The TOST 90\%
+intervals for Record-Specific minus None are $[-1.8,+1.2]$ (seed 42) and
+$[-1.6,+1.2]$ (seed 123): equivalence within $\pm2$ points holds in each
+seed, but equivalence within $\pm1$ point is \emph{not} established.
+
+\textbf{Pretrained encoder.} To test whether the null result is specific to
+the weak from-scratch model, we trained the pretrained encoder (settings of
+Table~\ref{tab:main}) with the three per-record conditions on both seeds
+(Table~\ref{tab:recordablation}, right). Record-Specific minus None is
+$-0.80$ ($[-2.03,+0.43]$, $p=0.24$) on seed 42 and $-2.13$
+($[-3.35,-0.91]$, $p=0.001$) on seed 123, where all three per-record
+conditions are 2.1 to 3.4 points below None (significant after Holm over ten
+comparisons; under strict scoring $-0.5$ to $-1.5$, $p\ge0.16$).
+Record-Specific is $+0.80$ and $+1.27$ above Record-Shuffled ($p=0.29$,
+$0.08$) and $-1.67$ and $-0.07$ against Record-Nonsense (Holm $p=0.13$,
+$1.00$): naming a record's own corruption gives no advantage over a
+length-matched content-free sentence. The seed-42 Record-Specific run stopped
+on a GPU out-of-memory error just before early stopping (best-validation
+checkpoint evaluated); the others resumed from checkpoints after GPU faults
+and all ended by early stopping.
+
+\textbf{The shuffled control is not a wrong-label control.} On the 1{,}500
+test rows the shuffled instruction carries the \emph{identical}
+corruption-type set for 12.3\% (seed 42) and 12.2\% (seed 123) of rows, a
+partially overlapping set for 87.3\% and 87.8\%, and a disjoint set for only
+0.4\% and 0.0\%, because most records share common types such as case or
+whitespace. A similar Recall@1 for Record-Shuffled and Record-Specific
+therefore cannot show that label correctness is irrelevant. Record-Nonsense
+is one 49-word sentence (Record-Specific: 39 to 96 words, mean 53.5). For
+SCRUB v3 both controls differ from Record-Specific by at most 1.2 points
+($p\ge0.23$).
+
+\section{Discussion and Limitations}\label{sec:limitations}
+
+\textbf{RQ2.} Naming a record's own corruption types gave no detectable
+improvement over no instruction for the from-scratch encoder, a weaker
+statement than ``the hypothesis is false'': intervals are about $\pm2$ points
+over 1{,}500 queries, the labels are oracle information, the shuffled control
+mostly overlaps the true label, and the nonsense control is not per-query
+matched. On the pretrained backbone, over two seeds, Record-Specific is
+never above No Instruction or the nonsense control, so the null result is
+not an artefact of the weak from-scratch model. The per-type analysis suggests why gains
+are hard to find: the pretrained advantage lies in value-error and token-drop
+records, which a surface-form instruction cannot repair.
+
+\textbf{RQ1.} The matched comparison attributes a 12.9-point difference to
+initialization (interval $[+10.5,+15.3]$) from one seed and one checkpoint.
+The frozen baseline (about 51\%) shows the pretrained representation alone is
+far from enough: the benefit comes from fine-tuning a model that already has a
+language prior. Our correction numbers are not comparable with AddressTable's
+published baselines, which repair records without the gold clean record; the
+only like-for-like baseline is TF-IDF under our protocol.
+
+\textbf{Limitations.}
+\begin{itemize}
+\item \emph{Single slice, post-hoc choice, no fresh seeds.} Every result
+after Section~\ref{sec:tfidf} is on russia\_065, chosen because TF-IDF was
+weakest there; several design choices saw test scores
+(Section~\ref{sec:setup}); the main comparison uses two seeds, and the
+matched pair is a single run on the random split only, where 22\% of test
+queries have their clean text in training.
+\item \emph{Statistics.} Two seeds with their own splits; Wald intervals
+cover test-query sampling, not training variance. Instruction results use
+the random split only; the pooling design (instruction positions masked
+from pooling) was not ablated.
+\item \emph{Baselines and training conditions.} Only character $n$-gram
+TF-IDF is compared: no Jaro-Winkler, blocked edit distance, BM25, or
+pretrained sentence encoders (multilingual E5, LaBSE); the frozen DistilBERT
+is not a sentence-embedding model. Batch size differs across systems (4, 8,
+16, 32, set by a 6\,GB GPU), learning rate and $\tau=0.05$ were not tuned per
+system, and batch size matters (85.40\% at batch 4 vs.\ 87.13\% at batch 8),
+so cross-system gaps carry that confound. In-batch negatives of 16 to 32 are
+also a weak signal for a 10{,}000-record index; hard negatives were not tried.
+\item \emph{TF-IDF transductive and F1 grids.} TF-IDF is fitted on all
+texts, but an inductive fit is lower (Section~\ref{sec:inductive}). Its F1
+never abstains while encoders use a 0.50--0.98 grid; at a common coverage the
+pretrained lead shrinks to about 2 points (Section~\ref{sec:abstain}).
+\item \emph{Deployment realism.} The index holds the slice's 10{,}000
+canonical records, every query has its clean twin in it, 16.86\% are
+duplicates, and there are no unseen entities, no-match queries, distractors,
+larger indexes or latency measurements.
+\end{itemize}
+
+\section{Conclusion and Future Work}\label{sec:conclusion}
+
+We built SCRUB, a from-scratch contrastive encoder for address matching, to
+ask how much pretrained initialization changes retrieval (RQ1) and whether
+naming a record's own corruption in an instruction helps (RQ2). On
+russia\_065, the pretrained encoder fine-tuned without instructions is ahead
+of character $n$-gram TF-IDF on a random and a leakage-free grouped split and
+over two seeds (86.9--89.4\% vs.\ 78.3--80.9\% duplicate-aware Recall@1,
+paired lead 6.8 to 8.9 points), and its gain lies in records with value
+errors. The from-scratch encoder trails TF-IDF, and a frozen pretrained
+encoder trails it by about 28 points. With architecture, tokenizer and batch
+size matched, pretrained initialization is 12.9 points ahead of random
+initialization in one run. Record-specific instructions showed no detectable
+gain for the from-scratch encoder (within 0.4 points, intervals about
+$\pm2$) and none for the pretrained encoder over two seeds, where they were
+never above a length-matched nonsense control. The
+conclusions that follow are two: pretrained fine-tuning is what beats TF-IDF
+here, and a record-specific noise instruction gives no detectable gain within
+about $\pm2$ points. Neither supports a claim about instructions in general,
+and all conclusions are specific to this slice.
+
+\textbf{Future work:} (1) the instruction conditions on the grouped split
+over at least five seeds; (2) a pooling ablation
+and a per-query length-matched nonsense control; (3) a second hard locale and
+duplicate-aware rescoring of the other slices; (4) hard negatives or larger
+batches, since training loss reaches near zero before Recall@1 plateaus; (5)
+Jaro-Winkler, BM25, E5 and LaBSE baselines at equal training budgets; and (6)
+distractors, no-match queries and larger indexes with latency.
+
+\appendix
+\section{Instruction Texts and Lengths}\label{app:instr}
+
+Lengths are word counts under the encoder's word splitter. Fixed strings are
+identical for every query; Record-Specific and Record-Shuffled are built per
+record from its own, or another record's, corruption labels (per-type clauses
+and full texts are in \texttt{SUPPLEMENTARY\_RESULTS.md}). Type shares per
+record are in Table~\ref{tab:corruptions}.
+
+\begin{table}
+\caption{Instruction conditions and word lengths.}\label{tab:instrtexts}
+\centering
+\footnotesize
+\begin{tabular}{@{}p{2.5cm}p{1.6cm}p{7cm}@{}}
+\toprule
+Condition & Words & Text (abridged) \\
+\midrule
+None & 0 & (empty) \\
+Generic Retrieval & 10 & \emph{Represent the address record for retrieving the matching record:} \\
+Generic Noisy & 15 & \emph{Represent this messy, low-quality address record for retrieving the matching record:} \\
+Terse Noise & 15 & \emph{Ignore spacing, casing, abbreviation and punctuation noise. Represent the underlying address:} \\
+Specific Noise & 49 & \emph{Represent this corrupted address record for retrieving its clean canonical version. The record may contain irregular spacing, missing fields, \ldots} \\
+Domain-Grounded & 82 & Specific Noise plus postal-address wording and examples. \\
+Verbose Noise & 128 & Specific Noise, enumerating every corruption with an example. \\
+Record-Nonsense & 49 & \emph{Represent this address record. The following sentence is included only to match instruction length \ldots the quick brown fox \ldots} \\
+Record-Specific & 39--96 (mean 53.5) & Fixed template plus one clause per labelled type (emptied, value error, case, whitespace, punctuation, code substitution, abbreviation, token drop). \\
+Record-Shuffled & 39--96 & As Record-Specific, from another record's labels. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{credits}
+\subsubsection{\ackname} This work uses the AddressTable dataset
+from \emph{Clean Me If You Can}~\cite{ref_addresstable}.
+
+\subsubsection{\discintname}
+The author has no competing interests to declare that are relevant to the
+content of this article.
+\end{credits}
+%
+\begin{thebibliography}{99}
+
+\bibitem{ref_nadeef}
+Dallachiesa, M., Ebaid, A., Eldawy, A., Elmagarmid, A., Ilyas, I.F.,
+Ouzzani, M., Tang, N.: NADEEF: A Commodity Data Cleaning System. In:
+SIGMOD 2013, pp.\ 541--552 (2013)
+
+\bibitem{ref_raha}
+Mahdavi, M., Abedjan, Z., Fernandez, R.C., Madden, S., Ouzzani, M.,
+Stonebraker, M., Tang, N.: Raha: A Configuration-Free Error Detection
+System. In: SIGMOD 2019, pp.\ 865--882 (2019)
+
+\bibitem{ref_holoclean}
+Rekatsinas, T., Chu, X., Ilyas, I.F., R\'e, C.: HoloClean: Holistic Data
+Repairs with Probabilistic Inference. Proc. VLDB Endow. \textbf{10}(11),
+1190--1201 (2017)
+
+\bibitem{ref_datawig}
+Biessmann, F., Rukat, T., Schmidt, P., Naidu, P., Schelter, S.,
+Taptunov, A., Lange, D., Salinas, D.: DataWig: Missing Value Imputation
+for Tables. J. Mach. Learn. Res. \textbf{20}(175), 1--6 (2019)
+
+\bibitem{ref_instructor}
+Su, H., Shi, W., Kasai, J., Wang, Y., Hu, Y., Ostendorf, M., Yih, W.,
+Smith, N.A., Zettlemoyer, L., Yu, T.: One Embedder, Any Task:
+Instruction-Finetuned Text Embeddings. arXiv:2212.09741 (2022)
+
+\bibitem{ref_e5mistral}
+Wang, L., Yang, N., Huang, X., Yang, L., Majumder, R., Wei, F.: Improving
+Text Embeddings with Large Language Models. arXiv:2401.00368 (2024)
+
+\bibitem{ref_qwen3noise}
+Chen, W., Hou, Z., Zhan, M., Zhao, Z., Su, F.: Robustness Risk of
+Conversational Retrieval: Identifying and Mitigating Noise Sensitivity
+in Qwen3-Embedding Model. arXiv:2604.06176 (2026)
+
+\bibitem{ref_promptsensitivity}
+Kostiuk, Y., Enevoldsen, K.: One Prompt Is Not Enough: Instruction
+Sensitivity Undermines Embedding Model Evaluation. arXiv:2605.22544
+(2026)
+
+\bibitem{ref_addresstable}
+Ahmadi, F., Bernhard, T., Abdelmaksoud, M., Zecchini, L., Rabl, T.,
+Abedjan, Z.: Clean Me If You Can: A Large Collection of Real-World
+Addresses for Data Cleaning Benchmarking. arXiv:2606.31983 (2026)
+
+\bibitem{ref_sudowoodo}
+Wang, R., Li, Y., Wang, J.: Sudowoodo: Contrastive Self-supervised
+Learning for Multi-purpose Data Integration and Preparation. In: ICDE
+2023. arXiv:2207.04122 (2023)
+
+\bibitem{ref_fuzzylink}
+Ornstein, J.T.: Probabilistic Record Linkage Using Pretrained Text
+Embeddings. Political Analysis \textbf{34}(2), 205--216 (2026)
+
+\bibitem{ref_ditto}
+Li, Y., Li, J., Suhara, Y., Doan, A., Tan, W.C.: Deep Entity Matching
+with Pre-Trained Language Models. Proc. VLDB Endow. \textbf{14}(1),
+50--60 (2020)
+
+\bibitem{ref_sbert}
+Reimers, N., Gurevych, I.: Sentence-BERT: Sentence Embeddings using
+Siamese BERT-Networks. In: EMNLP-IJCNLP 2019, pp.\ 3982--3992 (2019)
+
+\bibitem{ref_magellan}
+Konda, P., et al.: Magellan: Toward Building Entity Matching
+Management Systems. Proc. VLDB Endow. \textbf{9}(12), 1197--1208 (2016)
+
+\bibitem{ref_deepmatcher}
+Mudgal, S., Li, H., Rekatsinas, T., Doan, A., Park, Y., Krishnan, G.,
+Deep, R., Arcaute, E., Raghavendra, V.: Deep Learning for Entity
+Matching: A Design Space Exploration. In: SIGMOD 2018, pp.\ 19--34
+(2018)
+
+\bibitem{ref_llmwrangle}
+Narayan, A., Chami, I., Orr, L., R\'e, C.: Can Foundation Models Wrangle
+Your Data? Proc. VLDB Endow. \textbf{16}(4), 738--746 (2022)
+
+\bibitem{ref_infonce}
+van den Oord, A., Li, Y., Vinyals, O.: Representation Learning with
+Contrastive Predictive Coding. arXiv:1807.03748 (2018)
+
+\bibitem{ref_distilbert}
+Sanh, V., Debut, L., Chaumond, J., Wolf, T.: DistilBERT, a distilled
+version of BERT: smaller, faster, cheaper and lighter.
+arXiv:1910.01108 (2019)
+
+\end{thebibliography}
+\end{document}

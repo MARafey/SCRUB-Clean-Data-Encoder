@@ -39,7 +39,15 @@ code/[[]UNK],
 .swarm/
 Claude outputs/
 Assignment/
-SCRUB Paper/
+# SCRUB Paper: track source, PDF, figures and slides; skip build artifacts and the video
+SCRUB Paper/*.log
+SCRUB Paper/*.aux
+SCRUB Paper/*.bbl
+SCRUB Paper/*.blg
+SCRUB Paper/*.zip
+SCRUB Paper/*.mp4
+SCRUB Paper/DescriptionTexts.txt
+SCRUB Paper/i217820_SCRUB.pdf
 Research_Gap_Brief.docx
 
 # ---- Secrets ----
