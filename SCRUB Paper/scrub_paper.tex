@@ -678,7 +678,7 @@ names no noise (63.87\% and 82.00\%), a test-selected maximum only 0.20
 points above the pretrained no-instruction run (81.80\%), so we do not use it
 as a headline. Verbose Noise collapsed on the pretrained backbone (49.53\%) but not from
 scratch (62.20\%). Every record receives the same string, so this sweep
-cannot answer RQ2; full tables are in \texttt{SUPPLEMENTARY\_RESULTS.md}.
+cannot answer RQ2.
 
 \subsection{Record-Specific Instructions (RQ2)}\label{sec:recordablation}
 
@@ -867,8 +867,7 @@ distractors, no-match queries and larger indexes with latency.
 Table~\ref{tab:instrtexts} lists the instruction conditions. Lengths are word
 counts under the encoder's word splitter. Fixed strings are
 identical for every query; Record-Specific and Record-Shuffled are built per
-record from its own, or another record's, corruption labels (per-type clauses
-and full texts are in \texttt{SUPPLEMENTARY\_RESULTS.md}). Type shares per
+record from its own, or another record's, corruption labels. Type shares per
 record are in Table~\ref{tab:corruptions}.
 
 \begin{credits}
