@@ -11,11 +11,13 @@
 \usepackage{amsmath}
 \usepackage{url}
 \usepackage{tikz}
-\usetikzlibrary{positioning,arrows.meta,shapes.geometric}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric,fit,backgrounds}
 %
 \begin{document}
 %
 \title{Noise-Description Instructions versus Pretrained Initialization in Contrastive Address Matching: A Single-Slice Study with SCRUB}
+%
+\titlerunning{Noise Instructions vs.\ Pretraining in Address Matching}
 %
 \author{Muhammad Abdur Rafey\inst{1}\thanks{Corresponding author.} \and
 Akhtar Jamil\inst{1} \and
@@ -278,7 +280,41 @@ to the other $(q_i,c_j)_{j\ne i}$ in the batch (Section~\ref{sec:training-obj}).
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=0.6\textwidth]{Figures/SCRUB Dual-Encoder Training Architecture.png}
+\begin{tikzpicture}[
+  font=\small, >={Stealth[length=5pt]}, line width=0.6pt,
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=1.05cm,
+    inner sep=2pt},
+  dirty/.style={fill=orange!15}, clean/.style={fill=green!12},
+  enc/.style={fill=blue!10}, vec/.style={draw, circle, inner sep=1pt,
+    minimum size=0.6cm}]
+% dirty (query) row
+\node[box, dirty, text width=2.2cm] (d) at (0,0) {Dirty record $d$\\``12B Mian St.''};
+\node[box, enc, text width=1.75cm, right=0.45cm of d] (e1) {Word + char\\embedding};
+\node[box, enc, text width=1.75cm, right=0.35cm of e1] (t1) {Transformer\\blocks};
+\node[box, enc, text width=1.45cm, right=0.35cm of t1] (p1) {Masked\\mean pool};
+\node[vec, dirty, right=0.45cm of p1] (q) {$q$};
+% clean (canonical) row
+\node[box, clean, text width=2.2cm] (c) at (0,-1.55) {Clean record\\``12 Main Street''};
+\node[box, enc, text width=1.75cm, right=0.45cm of c] (e2) {Word + char\\embedding};
+\node[box, enc, text width=1.75cm, right=0.35cm of e2] (t2) {Transformer\\blocks};
+\node[box, enc, text width=1.45cm, right=0.35cm of t2] (p2) {Mean\\pool};
+\node[vec, clean, right=0.45cm of p2] (k) {$c$};
+% optional instruction, loss, shared-encoder frame
+\node[box, dirty, dashed, text width=2.2cm, minimum height=0.95cm,
+  above=0.3cm of d] (i) {Instruction $t$\\(optional)};
+\path (q) -- (k) coordinate[midway] (m);
+\node[box, fill=violet!12, text width=1.3cm, right=0.5cm of m] (l) {InfoNCE\\loss};
+\begin{scope}[on background layer]
+\node[draw=blue!60!black, dashed, rounded corners=3pt, inner sep=4pt,
+  fit=(e1)(p1)(e2)(p2)] (f) {};
+\end{scope}
+\node[above=1pt of f] {Encoder $f_\theta$ (shared weights)};
+\draw[->, dashed] (i) -- (d);
+\draw[->] (d) -- (e1); \draw[->] (e1) -- (t1); \draw[->] (t1) -- (p1);
+\draw[->] (p1) -- (q); \draw[->] (q) -| (l);
+\draw[->] (c) -- (e2); \draw[->] (e2) -- (t2); \draw[->] (t2) -- (p2);
+\draw[->] (p2) -- (k); \draw[->] (k) -| (l);
+\end{tikzpicture}
 \caption{SCRUB. The dirty (query) and clean (canonical) sides share encoder
 weights; only the dirty side receives an instruction, and instruction tokens
 are masked out of the pooling step by default. The embeddings $q$ and $c$
@@ -774,6 +810,30 @@ larger indexes or latency measurements.
 
 \section{Conclusion and Future Work}\label{sec:conclusion}
 
+% Table of Appendix A; placed here so it cannot float into the references.
+\begin{table}[!t]
+\caption{Instruction conditions and word lengths.}\label{tab:instrtexts}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}p{2.4cm}p{1.6cm}p{7.6cm}@{}}
+\toprule
+Condition & Words & Text (abridged) \\
+\midrule
+None & 0 & (empty) \\
+Generic Retrieval & 10 & \emph{Represent the address record for retrieving the matching record:} \\
+Generic Noisy & 15 & \emph{Represent this messy, low-quality address record for retrieving the matching record:} \\
+Terse Noise & 15 & \emph{Ignore spacing, casing, abbreviation and punctuation noise. Represent the underlying address:} \\
+Specific Noise & 49 & \emph{Represent this corrupted address record for retrieving its clean canonical version. The record may contain irregular spacing, missing fields, \ldots} \\
+Domain-Grounded & 82 & Specific Noise plus postal-address wording and examples. \\
+Verbose Noise & 128 & Specific Noise, enumerating every corruption with an example. \\
+Record-Nonsense & 49 & \emph{Represent this address record. The following sentence is included only to match instruction length \ldots the quick brown fox \ldots} \\
+Record-Specific & 39--96 (mean 53.5) & Fixed template plus one clause per labelled type (emptied, value error, case, whitespace, punctuation, code substitution, abbreviation, token drop). \\
+Record-Shuffled & 39--96 & As Record-Specific, from another record's labels. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
 We built SCRUB, a from-scratch contrastive encoder for address matching, to
 ask how much pretrained initialization changes retrieval (RQ1) and whether
 naming a record's own corruption in an instruction helps (RQ2). On
@@ -804,40 +864,19 @@ distractors, no-match queries and larger indexes with latency.
 \appendix
 \section{Instruction Texts and Lengths}\label{app:instr}
 
-Lengths are word counts under the encoder's word splitter. Fixed strings are
+Table~\ref{tab:instrtexts} lists the instruction conditions. Lengths are word
+counts under the encoder's word splitter. Fixed strings are
 identical for every query; Record-Specific and Record-Shuffled are built per
 record from its own, or another record's, corruption labels (per-type clauses
 and full texts are in \texttt{SUPPLEMENTARY\_RESULTS.md}). Type shares per
 record are in Table~\ref{tab:corruptions}.
-
-\begin{table}
-\caption{Instruction conditions and word lengths.}\label{tab:instrtexts}
-\centering
-\footnotesize
-\begin{tabular}{@{}p{2.5cm}p{1.6cm}p{7cm}@{}}
-\toprule
-Condition & Words & Text (abridged) \\
-\midrule
-None & 0 & (empty) \\
-Generic Retrieval & 10 & \emph{Represent the address record for retrieving the matching record:} \\
-Generic Noisy & 15 & \emph{Represent this messy, low-quality address record for retrieving the matching record:} \\
-Terse Noise & 15 & \emph{Ignore spacing, casing, abbreviation and punctuation noise. Represent the underlying address:} \\
-Specific Noise & 49 & \emph{Represent this corrupted address record for retrieving its clean canonical version. The record may contain irregular spacing, missing fields, \ldots} \\
-Domain-Grounded & 82 & Specific Noise plus postal-address wording and examples. \\
-Verbose Noise & 128 & Specific Noise, enumerating every corruption with an example. \\
-Record-Nonsense & 49 & \emph{Represent this address record. The following sentence is included only to match instruction length \ldots the quick brown fox \ldots} \\
-Record-Specific & 39--96 (mean 53.5) & Fixed template plus one clause per labelled type (emptied, value error, case, whitespace, punctuation, code substitution, abbreviation, token drop). \\
-Record-Shuffled & 39--96 & As Record-Specific, from another record's labels. \\
-\bottomrule
-\end{tabular}
-\end{table}
 
 \begin{credits}
 \subsubsection{\ackname} This work uses the AddressTable dataset
 from \emph{Clean Me If You Can}~\cite{ref_addresstable}.
 
 \subsubsection{\discintname}
-The author has no competing interests to declare that are relevant to the
+The authors have no competing interests to declare that are relevant to the
 content of this article.
 \end{credits}
 %
@@ -906,8 +945,10 @@ Reimers, N., Gurevych, I.: Sentence-BERT: Sentence Embeddings using
 Siamese BERT-Networks. In: EMNLP-IJCNLP 2019, pp.\ 3982--3992 (2019)
 
 \bibitem{ref_magellan}
-Konda, P., et al.: Magellan: Toward Building Entity Matching
-Management Systems. Proc. VLDB Endow. \textbf{9}(12), 1197--1208 (2016)
+Konda, P., Das, S., Suganthan G.~C., P., Doan, A., Ardalan, A.,
+Ballard, J.R., Li, H., Panahi, F., Zhang, H., Naughton, J., Prasad, S.,
+Krishnan, G., Deep, R., Raghavendra, V.: Magellan: Toward Building Entity
+Matching Management Systems. Proc. VLDB Endow. \textbf{9}(12), 1197--1208 (2016)
 
 \bibitem{ref_deepmatcher}
 Mudgal, S., Li, H., Rekatsinas, T., Doan, A., Park, Y., Krishnan, G.,
